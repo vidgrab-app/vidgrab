@@ -197,21 +197,33 @@ def ensure_ios_playable(path):
 
 
 def yt_search(query, limit=12):
-    with yt_dlp.YoutubeDL(ydl_opts({"extract_flat": "in_playlist", "skip_download": True})) as ydl:
-        data = ydl.extract_info(f"ytsearch{limit}:{query}", download=False)
+    """SoundCloud first (it serves full tracks), YouTube only if it returns nothing."""
     out = []
-    for e in (data.get("entries") or []):
-        if not e:
+    for prefix in ("scsearch", "ytsearch"):
+        try:
+            with yt_dlp.YoutubeDL(ydl_opts({"extract_flat": "in_playlist", "skip_download": True})) as ydl:
+                data = ydl.extract_info(f"{prefix}{limit}:{query}", download=False)
+        except Exception:
             continue
-        thumbs = e.get("thumbnails") or []
-        thumb = thumbs[-1].get("url") if thumbs else (e.get("thumbnail") or "")
-        out.append({
-            "id": e.get("id") or "",
-            "title": e.get("title") or "",
-            "artist": e.get("uploader") or e.get("channel") or "",
-            "duration": fmt_duration(e.get("duration")),
-            "thumb": thumb or "",
-        })
+        for e in (data.get("entries") or []):
+            if not e:
+                continue
+            thumbs = e.get("thumbnails") or []
+            thumb = (thumbs[-1].get("url") if thumbs else "") or e.get("thumbnail") or ""
+            link = e.get("webpage_url") or e.get("url") or ""
+            if not str(link).startswith("http"):
+                link = "https://www.youtube.com/watch?v=" + str(e.get("id") or "")
+            if not e.get("id") and not link:
+                continue
+            out.append({
+                "id": link,
+                "title": e.get("title") or "",
+                "artist": e.get("uploader") or e.get("channel") or "",
+                "duration": fmt_duration(e.get("duration")),
+                "thumb": thumb or "",
+            })
+        if out:
+            break
     return out
 
 
